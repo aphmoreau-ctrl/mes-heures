@@ -1946,7 +1946,7 @@ function vSettings() {
       <li>Utilisez ensuite uniquement l’icône : elle a ses propres données.</li>
     </ol>
   </div></div>
-  <p class="note">Mes Heures, version 11.5</p>`;
+  <p class="note">Mes Heures, version 11.6</p>`;
 }
 
 function render() {
@@ -3249,7 +3249,7 @@ function jrToCarry(ds) {
 function vJrDay() {
   recGen(jrDay);
   const tasks = jrTasksOf(jrDay), carry = jrToCarry(jrDay);
-  let tot = 0, ok = 0; tasks.forEach(f => f.pids.forEach(p => { tot++; if (jrStatus(f, p) === 'fait') ok++; }));
+  let tot = tasks.length, ok = tasks.filter(f => f.pids.every(p => jrStatus(f, p) === 'fait')).length;
   const photos = jrList().filter(f => f.type === 'tableau' && f.date === jrDay).length;
   const lbl = pd(jrDay).toLocaleDateString('fr-FR', {weekday:'long', day:'numeric', month:'long'});
   return `<div class="nav"><button data-act="jrday" data-d="-1" aria-label="Jour précédent">‹</button><div class="t"><b>${lbl}</b><span>${jrDay === today() ? 'Aujourd’hui' : frNum(jrDay)}${tot ? ' · ' + ok + ' / ' + tot + ' fait' + (ok > 1 ? 's' : '') : ''}</span></div><button data-act="jrday" data-d="1" aria-label="Jour suivant">›</button></div>
@@ -4565,8 +4565,8 @@ function briefPending() { // demandes des briefs pas encore suivies (la dernièr
 }
 function taskCounts(ds) { // pour le menu et l'accueil
   recGen(ds); let todo = 0, late = 0; const nowT = nowHM();
-  jrTasksOf(ds).forEach(f => f.pids.forEach(p => { const s = jrStatus(f, p); if (s === 'fait') return; todo++; if (ds < today() || (f.limite && f.limite < nowT && ds === today())) late++; }));
-  const prev = jrToCarry(ds).list.reduce((a, f) => a + jrUnfinished(f).length, 0);
+  jrTasksOf(ds).forEach(f => { if (f.pids.every(p => jrStatus(f, p) === 'fait')) return; todo++; if (ds < today() || (f.limite && f.limite < nowT && ds === today())) late++; });
+  const prev = jrToCarry(ds).list.length;
   return {todo:todo + briefPending().length, late:late + prev};
 }
 function htmlRecSet() {
@@ -4590,7 +4590,7 @@ function htmlBriefPending() {
 }
 function taskStats(first, last) { // bilan : par rayon et par personne
   const by = {}, add = (k, s, rel) => { const o = by[k] = by[k] || {fait:0, apres:0, partiel:0, pasfait:0, attente:0}; if (s === 'fait') o[rel ? 'apres' : 'fait']++; else o[s] = (o[s] || 0) + 1; };
-  jrList().filter(f => f.type === 'tache' && f.date >= first && f.date <= last && f.pids).forEach(f => f.pids.forEach(p => { const s = jrStatus(f, p), rel = (f.relance || 0) > 0 || (f.suiviLog || []).some(x => x.pid === p && x.s === 'pasfait'); add('R:' + (f.rayon || 'Sans rayon'), s, rel); if (!/^eq:/.test(p)) add('P:' + jrPName(p, f), s, rel); }));
+  jrList().filter(f => f.type === 'tache' && f.date >= first && f.date <= last && f.pids).forEach(f => { const st = f.pids.map(p => jrStatus(f, p)), s = st.every(v => v === 'fait') ? 'fait' : st.some(v => v === 'pasfait') ? 'pasfait' : st.some(v => v === 'partiel') ? 'partiel' : 'attente', rel = (f.relance || 0) > 0 || (f.suiviLog || []).some(x => x.s === 'pasfait') || (f.askLog || []).some(a => a.kind === 'rappel'); add('R:' + (f.rayon || 'Sans rayon'), s, rel); f.pids.filter(p => !/^eq:/.test(p)).forEach(p => add('P:' + jrPName(p, f), jrStatus(f, p), rel)); });
   jrList().filter(f => f.type === 'brief' && f.br && f.date >= first && f.date <= last).forEach(f => (f.br.dem || []).forEach(d => add('R:' + f.br.ray, d.st || 'attente', false)));
   jrList().filter(f => f.date >= first && f.date <= last).forEach(f => [...(f.askLog || []), ...((f.br && f.br.dem) || []).flatMap(d => d.log || [])].forEach(a => { const o = by['P:' + a.nom] = by['P:' + a.nom] || {fait:0, apres:0, partiel:0, pasfait:0, attente:0}; a.kind === 'rappel' ? o.rap = (o.rap || 0) + 1 : o.dem = (o.dem || 0) + 1; }));
   return by;
@@ -4622,14 +4622,14 @@ function tourComOf(x) { return x.k === 't' ? ((x.f.suivi || {})[x.p] || {}).com 
 function htmlTour(ds) {
   const tasks = jrTasksOf(ds), rows = {};
   const add = (ray, r) => (rows[ray] = rows[ray] || []).push(r);
-  tasks.forEach(f => f.pids.forEach(p => add(f.rayon || (jrPers().find(x => x.id === p) || {}).rayon || 'Sans rayon', {k:'t', f, p, s:jrStatus(f, p)})));
+  tasks.forEach(f => { const p = f.pids[0], st = f.pids.map(q => jrStatus(f, q)); add(f.rayon || (jrPers().find(x => x.id === p) || {}).rayon || 'Sans rayon', {k:'t', f, p, s:st.every(v => v === 'fait') ? 'fait' : st.some(v => v === 'pasfait') ? 'pasfait' : 'attente'}); });
   if (ds === today()) briefPending().forEach(({f, d, i}) => add(f.br.ray, {k:'b', f, d, i, s:'attente'}));
   const rays = Object.keys(rows).sort((a, b) => a.localeCompare(b, 'fr'));
   if (!rays.length) return `<div class="group"><div class="row"><span class="small muted">Aucune tâche ce jour. Ajoutez vos tâches régulières en bas de l’écran, ou une tâche demandée.</span></div></div>`;
   return `<div class="tourh"><b>Tour des rayons</b><span class="small muted">Un toucher : ✓ fait · ✕ pas fait. Retoucher pour annuler.</span></div>
   ${rays.length > 1 ? `<div class="chips tourchips"><button class="chipb${!tourRay || !rays.includes(tourRay) ? ' on' : ''}" data-act="tourray" data-r="">Tous</button>${rays.map(r => { const l = rows[r], ok = l.filter(x => x.s === 'fait').length; return `<button class="chipb${tourRay === r ? ' on' : ''}" data-act="tourray" data-r="${esc(r)}">${esc(r)} ${ok}/${l.length}</button>`; }).join('')}</div>` : ''}
   ${rays.filter(r => !tourRay || !rays.includes(tourRay) || r === tourRay).map(r => { const l = rows[r], ok = l.filter(x => x.s === 'fait').length; return `<div class="group tourg" id="tr-${slug(r)}"><div class="gh">${esc(r)}<span>${ok}/${l.length}</span></div>
-    ${l.map(x => { const t = x.k === 't' ? x.f.titre : x.d.t, who = x.k === 't' ? (/^eq:/.test(x.p) ? '' : jrPName(x.p, x.f)) : 'demande du brief du ' + frNum(x.f.date);
+    ${l.map(x => { const t = x.k === 't' ? x.f.titre : x.d.t, who = x.k === 't' ? x.f.pids.filter(q => !/^eq:/.test(q)).map(q => 'pour ' + jrPName(q, x.f)).join(', ') : 'demande du brief du ' + frNum(x.f.date);
       const meta = [who, x.k === 't' && x.f.limite ? 'avant ' + x.f.limite : '', x.k === 't' && x.f.relance ? 'relance ' + x.f.relance : '', x.k === 't' && x.f.direction ? 'direction' : ''].filter(Boolean).join(' · ');
       const act = s => x.k === 't' ? `data-act="tourst" data-id="${x.f.id}" data-p="${x.p}" data-s="${s}"` : `data-act="brprev" data-id="${x.f.id}" data-i="${x.i}" data-s="${s}"`;
       const key = x.k === 't' ? 't|' + x.f.id + '|' + x.p : 'b|' + x.f.id + '|' + x.i, com = tourComOf(x), al = askLog(x), at = askTxt(al);
@@ -4684,10 +4684,42 @@ document.addEventListener('click', e => {
 document.addEventListener('click', e => { const g = e.target.closest('[data-act="tourray"]'); if (g) { tourRay = g.dataset.r; tourCom = ''; keepScroll(render); } });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act="tourst"]'); if (!b) return;
-  const f = S.jr[b.dataset.id]; if (!f) return; const p = b.dataset.p, cur = jrStatus(f, p), s = cur === b.dataset.s ? 'attente' : b.dataset.s, now = new Date().toISOString();
-  f.suivi = f.suivi || {}; f.suiviLog = f.suiviLog || []; f.suivi[p] = {s, at:now, nom:jrPName(p, f)}; f.suiviLog.push({at:now, pid:p, s});
+  const f = S.jr[b.dataset.id]; if (!f) return; const cur = f.pids.every(q => jrStatus(f, q) === b.dataset.s), s = cur ? 'attente' : b.dataset.s, now = new Date().toISOString();
+  f.suivi = f.suivi || {}; f.suiviLog = f.suiviLog || []; f.pids.forEach(p => { f.suivi[p] = {...(f.suivi[p] || {}), s, at:now, nom:jrPName(p, f)}; f.suiviLog.push({at:now, pid:p, s}); });
   f.updatedAt = now; persist(); try { pushJr(f.id); } catch (er) {} keepScroll(render);
 });
+
+/* ================= Tâches au rayon (pas à la personne) ================= */
+function jrAddTasks() {
+  jrEd = {mode:'tasks', photos:[], added:[]};
+  const rays = brRayList(); if (!jrRay && tourRay) jrRay = tourRay;
+  const team = jrRay ? brTeam(jrRay) : [];
+  const consignes = jrList().filter(f => f.type === 'consigne').sort((a, b) => jrSortKey(b) < jrSortKey(a) ? -1 : 1).slice(0, 30);
+  const sh = $('#sheet');
+  sh.innerHTML = `<div class="bgd" data-act="shut"></div><div class="pnl"><div class="grip"></div>
+    <div class="shd"><b>Tâche demandée · ${frNum(jrDay)}</b><button class="linkbtn" data-act="shut">Fermer</button></div>
+    <label class="l">Rayon</label>
+    <div class="chips">${rays.map(r => `<button class="chipb${sameR(jrRay, r) ? ' on' : ''}" data-act="jrray" data-r="${esc(r)}">${esc(r)}</button>`).join('')}</div>
+    <label class="l" for="jt-autre">Tâche</label>
+    <input type="text" id="jt-autre" placeholder="Ex. refaire le balisage de l’îlot promo">
+    <label class="l">Pour</label>
+    <div class="chips" id="jt-p"><label><input type="radio" name="jt-who" value="" checked><span>Le rayon${jrRay ? ' ' + esc(jrRay) : ''}</span></label>${team.map(p => `<label><input type="radio" name="jt-who" value="${p.id}"><span>${esc(p.nom)}</span></label>`).join('')}</div>
+    <p class="small muted" style="margin:4px 0 0">Par défaut la tâche est pour le rayon. Choisissez une personne seulement si la demande lui est faite à elle.</p>
+    <div class="two"><div><label class="l" for="jt-lim">À faire avant</label><input type="time" id="jt-lim"></div><div></div></div>
+    <label class="check"><input type="checkbox" id="jt-dir"><span>Demande de la direction</span></label>
+    ${consignes.length ? `<label class="l" for="jt-lien">Liée à la consigne…</label><select id="jt-lien"><option value="">Aucune</option>${consignes.map(c => `<option value="${c.id}">${esc((frNum(c.date) + ' · ' + jrTitle(c)).slice(0, 80))}</option>`).join('')}</select>` : ''}
+    <div class="btns"><button class="btn" data-act="jtsave">Ajouter à la liste du jour</button></div></div>`;
+  sh.classList.remove('hidden');
+}
+function jrSaveTasks() {
+  const n = ($('#jt-autre').value || '').trim(); if (!n) return toast('Indiquez la tâche.');
+  if (!jrRay) return toast('Choisissez le rayon.');
+  const who = (document.querySelector('input[name=jt-who]:checked') || {}).value || '', pids = who ? [who] : ['eq:' + jrRay];
+  const now = new Date().toISOString(), lien = ($('#jt-lien') || {}).value || '', id = 'j' + Date.now().toString(36) + uid();
+  S.jr[id] = {id, type:'tache', date:jrDay, heure:nowHM(), titre:n.charAt(0).toUpperCase() + n.slice(1), texte:'', rayon:jrRay, limite:$('#jt-lim').value, direction:$('#jt-dir').checked,
+    pids, personnes:pids.map(p => jrPName(p)).join(', '), temoins:'', cat:'', lien, photos:[], aCompleter:false, relance:0, suivi:{}, suiviLog:[], niv:'info', createdAt:now, updatedAt:now, versions:[]};
+  pushJr(id); jrEd = null; persist(); closeSheet(); render(); toast('Tâche ajoutée au rayon ' + jrRay);
+}
 
 /* ================= Démarrage ================= */
 render();
