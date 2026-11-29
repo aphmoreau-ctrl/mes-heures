@@ -1946,7 +1946,7 @@ function vSettings() {
       <li>Utilisez ensuite uniquement l’icône : elle a ses propres données.</li>
     </ol>
   </div></div>
-  <p class="note">Mes Heures, version 11.6</p>`;
+  <p class="note">Mes Heures, version 11.7</p>`;
 }
 
 function render() {
@@ -1963,6 +1963,7 @@ function render() {
   $('.htabs').classList.add('hidden'); $('.jtabs').classList.add('hidden'); menuClose(); document.body.classList.toggle('home', isH);
   document.querySelectorAll('.jtabs button').forEach(b => b.classList.toggle('on', b.dataset.jv === jrView));
   v.innerHTML = isH ? vHome() : isJ ? vJournal() : tab === 'today' ? vToday() : tab === 'week' ? vWeek() : tab === 'recap' ? vRecap() : tab === 'mois' ? vMonth() : tab === 'docs' ? vDocs() : tab === 'journal' ? vJournal() : vSettings();
+  formRestore();
   if (!isJ && !isH && tab === 'recap') setTimeout(verifyClosUI, 30);
   document.querySelectorAll('.htabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   setSync(); setTimeout(fillThumbs, 20);
@@ -2726,7 +2727,7 @@ async function fullSync() {
   fb.busy = false; setSync();
 }
 let unsubs = [], pendingRender = false;
-function softRender() { if (ed || red || jrEd || $('#view').contains(document.activeElement)) { pendingRender = true; return; } pendingRender = false; render(); }
+function softRender() { if (ed || red || jrEd || formDirty() || $('#view').contains(document.activeElement)) { pendingRender = true; return; } pendingRender = false; render(); }
 function listen() { // synchronisation instantanée entre appareils
   unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = [];
   if (!fb.user) return;
@@ -2964,7 +2965,7 @@ window.addEventListener('online', () => { setSync(); fullSync(); });
 window.addEventListener('offline', setSync);
 setInterval(() => {
   const c = $('#clock'); if (c) c.textContent = nowHM();
-  if (tab === 'today' && !ed && !red && !$('#view').contains(document.activeElement)) render();
+  if ((space === 'accueil' || (space === 'heures' && tab === 'today')) && !ed && !red && !jrEd && !formDirty() && !$('#view').contains(document.activeElement)) render();
 }, 20000);
 
 /* Enregistrement des réglages (bouton ou automatique à chaque modification) */
@@ -4719,6 +4720,24 @@ function jrSaveTasks() {
   S.jr[id] = {id, type:'tache', date:jrDay, heure:nowHM(), titre:n.charAt(0).toUpperCase() + n.slice(1), texte:'', rayon:jrRay, limite:$('#jt-lim').value, direction:$('#jt-dir').checked,
     pids, personnes:pids.map(p => jrPName(p)).join(', '), temoins:'', cat:'', lien, photos:[], aCompleter:false, relance:0, suivi:{}, suiviLog:[], niv:'info', createdAt:now, updatedAt:now, versions:[]};
   pushJr(id); jrEd = null; persist(); closeSheet(); render(); toast('Tâche ajoutée au rayon ' + jrRay);
+}
+
+
+/* ================= Saisie en cours : ne jamais effacer ce qui est tapé ================= */
+const FORM_DIRTY = new Map();
+const FORM_SKIP = ['rc-txt', 'mr-txt', 'br-date', 'br-heure', 'br-notes', 'dpick'];
+const formKey = t => FORM_SKIP.includes(t.id) ? '' : t.id ? 'id:' + t.id : (t.type === 'radio' && t.name) ? 'rd:' + t.name : (t.type === 'checkbox' && t.className) ? 'cb:' + t.className + ':' + t.value : '';
+function formNote(e) { const t = e.target; if (!t || !t.closest || !t.closest('#view') || !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.type === 'file' || t.type === 'search') return; const k = formKey(t); if (!k) return; FORM_DIRTY.set(k, t.type === 'checkbox' ? t.checked : t.value); }
+document.addEventListener('input', formNote, true); document.addEventListener('change', formNote, true);
+document.addEventListener('click', e => { if (e.target.closest('button.btn, [data-sp], [data-act=menu], .mmi, [data-act=shut], [data-act=dprev], [data-act=dnext], [data-act=jrday], [data-act=mprev], [data-act=jrview]')) FORM_DIRTY.clear(); }, true);
+function formDirty() { for (const k of FORM_DIRTY.keys()) { if (k.startsWith('id:') && document.getElementById(k.slice(3))) return true; if (!k.startsWith('id:')) return true; } return false; }
+function formRestore() {
+  if (!FORM_DIRTY.size) return; const v = $('#view');
+  for (const [k, val] of [...FORM_DIRTY]) {
+    if (k.startsWith('id:')) { const el = document.getElementById(k.slice(3)); if (!el || !v.contains(el)) { FORM_DIRTY.delete(k); continue; } if (el.type === 'checkbox') el.checked = val; else el.value = val; }
+    else if (k.startsWith('rd:')) { const el = v.querySelector(`input[type=radio][name="${k.slice(3)}"][value="${CSS.escape(String(val))}"]`); if (el) el.checked = true; else FORM_DIRTY.delete(k); }
+    else if (k.startsWith('cb:')) { const p = k.slice(3), i = p.lastIndexOf(':'), cls = p.slice(0, i).trim().split(/\s+/).map(c => '.' + CSS.escape(c)).join(''), el = v.querySelector(`input[type=checkbox]${cls}[value="${CSS.escape(p.slice(i + 1))}"]`); if (el) el.checked = val; else FORM_DIRTY.delete(k); }
+  }
 }
 
 /* ================= Démarrage ================= */
