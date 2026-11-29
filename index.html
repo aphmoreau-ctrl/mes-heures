@@ -1934,7 +1934,7 @@ function vSettings() {
       <li>Utilisez ensuite uniquement l’icône : elle a ses propres données.</li>
     </ol>
   </div></div>
-  <p class="note">Mes Heures, version 10.10</p>`;
+  <p class="note">Mes Heures, version 11.0</p>`;
 }
 
 function render() {
@@ -3215,7 +3215,7 @@ const JR_ST = {attente:{l:'En attente', i:'⏳'}, fait:{l:'Fait', i:'✓'}, part
 let jrView = 'fiches', jrDay = today(), jrRay = '', jrLists = null;
 const jrPers = () => (S.settings.jrPers || []);
 const jrTaches = () => (S.settings.jrTaches || []);
-const jrPName = (pid, f) => { const p = jrPers().find(x => x.id === pid); return p ? p.nom : ((f && f.suivi && f.suivi[pid] && f.suivi[pid].nom) || 'Personne retirée'); };
+let jrPName = (pid, f) => { const p = jrPers().find(x => x.id === pid); return p ? p.nom : ((f && f.suivi && f.suivi[pid] && f.suivi[pid].nom) || 'Personne retirée'); };
 const jrRayons = () => [...new Set(jrPers().map(p => p.rayon).concat(jrTaches().map(t => t.rayon)).filter(Boolean))].sort();
 const jrTasksOf = ds => jrList().filter(f => f.type === 'tache' && f.date === ds && f.pids && f.pids.length).sort((a, b) => (a.limite || '99') < (b.limite || '99') ? -1 : (a.createdAt < b.createdAt ? -1 : 1));
 const jrStatus = (f, pid) => ((f.suivi || {})[pid] || {}).s || 'attente';
@@ -3232,16 +3232,18 @@ function jrPrevTaskDay(ds) { const d = [...new Set(jrList().filter(f => f.type =
 function jrToCarry(ds) {
   const prev = jrPrevTaskDay(ds); if (!prev) return {prev, list:[]};
   const done = new Set(jrList().filter(f => f.lien).map(f => f.lien));
-  return {prev, list:jrTasksOf(prev).filter(f => jrUnfinished(f).length && !done.has(f.id))};
+  return {prev, list:jrTasksOf(prev).filter(f => !f.rec && jrUnfinished(f).length && !done.has(f.id))};
 }
 function vJrDay() {
+  recGen(jrDay);
   const tasks = jrTasksOf(jrDay), carry = jrToCarry(jrDay);
   let tot = 0, ok = 0; tasks.forEach(f => f.pids.forEach(p => { tot++; if (jrStatus(f, p) === 'fait') ok++; }));
   const photos = jrList().filter(f => f.type === 'tableau' && f.date === jrDay).length;
   const lbl = pd(jrDay).toLocaleDateString('fr-FR', {weekday:'long', day:'numeric', month:'long'});
   return `<div class="nav"><button data-act="jrday" data-d="-1" aria-label="Jour précédent">‹</button><div class="t"><b>${lbl}</b><span>${jrDay === today() ? 'Aujourd’hui' : frNum(jrDay)}${tot ? ' · ' + ok + ' / ' + tot + ' fait' + (ok > 1 ? 's' : '') : ''}</span></div><button data-act="jrday" data-d="1" aria-label="Jour suivant">›</button></div>
   ${carry.list.length ? `<div class="alert" style="background:var(--sup-soft);color:var(--ink)">${carry.list.length} tâche${carry.list.length > 1 ? 's' : ''} non terminée${carry.list.length > 1 ? 's' : ''} le ${frNum(carry.prev)}.<div class="btns"><button class="btn" data-act="jrcarry">Reporter sur ce jour (relance)</button></div></div>` : ''}
-  <div class="btns two"><button class="btn" data-act="jraddt">+ Tâches</button><button class="btn ghost" data-act="jrprint">Imprimer la feuille</button></div>
+  <div class="btns two"><button class="btn" data-act="jraddt">+ Tâche demandée</button><button class="btn ghost" data-act="jrprint">Imprimer la feuille</button></div>
+  ${jrDay === today() ? htmlBriefPending() : ''}
   <div class="btns"><button class="btn ghost" data-act="jrtabphoto">Photo de la feuille affichée${photos ? ' (' + photos + ')' : ''}</button></div>
   ${tasks.length ? tasks.map(f => `<div class="group">
     <div class="gpad" style="padding-bottom:6px"><button class="linkbtn" style="text-align:left;color:var(--ink);font-weight:700;font-size:15.5px" data-act="jropen" data-id="${f.id}">${esc(f.titre || 'Tâche')}</button>
@@ -3249,6 +3251,7 @@ function vJrDay() {
     ${f.pids.map(pid => { const s = jrStatus(f, pid); return `<div class="row" style="padding:8px 16px"><span>${esc(jrPName(pid, f))}</span><span class="stb">${Object.entries(JR_ST).map(([k, v]) => `<button class="${s === k ? 'on ' + k : ''}" data-act="jrst" data-id="${f.id}" data-p="${pid}" data-s="${k}" title="${v.l}" aria-label="${v.l}">${v.i}</button>`).join('')}</span></div>`; }).join('')}
     <div class="row" style="padding:6px 16px"><button class="linkbtn small" data-act="jrconstat" data-id="${f.id}">Noter un constat</button></div>
   </div>`).join('') : `<div class="group"><div class="row"><span class="small muted">Aucune tâche ce jour. Touchez « + Tâches » pour préparer la liste.</span></div></div>`}
+  ${htmlRecSet()}
   ${htmlJrBoucle()}
   <p class="note">⏳ en attente · ✓ fait · ½ fait en partie · ✗ pas fait. Chaque changement est daté et gardé dans l’historique de la tâche.</p>`;
 }
@@ -3915,7 +3918,7 @@ function tilesHtml(now) {
     ${forfait ? T('data-sp="heures" data-t="recap"', 'clock', 'Forfait', String(f.worked).replace('.', ',') + '/' + f.fj) : T('data-sp="heures" data-t="recap"', 'clock', 'Heures sup.', fmtC(w.sup))}
     ${rd ? T('data-sp="heures" data-t="recap"', 'back', 'À récupérer', String(rd.due / 2).replace('.', ',') + ' j', rd.due > 0) : T('data-sp="heures" data-t="recap"', 'back', 'Repos', '—')}
     ${T('data-sp="heures" data-t="recap"', 'sun', 'Congés', c ? (Math.round((c.n + cpEnCours()) * 100) / 100).toLocaleString('fr-FR') + ' j' : '—')}
-    ${T('data-sp="journal" data-jv="fiches"', 'book', 'Fiches', String(jrList().length))}
+    ${T('data-sp="journal" data-jv="jour"', 'book', 'À suivre', String(taskCounts(today()).todo))}
     ${T('data-sp="heures" data-t="today"', 'warn', 'Alertes', String(al), al > 0)}
   </div>`;
 }
@@ -3942,9 +3945,9 @@ function menuItems() {
     ${I('data-sp="accueil"', 'Accueil', st.k === 'on' ? 'au travail' : 'repos', false, space === 'accueil')}
     ${I('data-sp="heures" data-t="today"', 'Ma journée', [st.k === 'on' ? 'depuis ' + st.since : '', nToday ? nToday + ' fiche' + (nToday > 1 ? 's' : '') : ''].filter(Boolean).join(' · '), false, cur('heures', 'today'))}
     ${I('data-sp="journal" data-jv="brief"', 'Brief d’équipe', (n => n ? n + ' fait' + (n > 1 ? 's' : '') + ' aujourd’hui' : 'aucun aujourd’hui')(jrList().filter(x => x.type === 'brief' && x.date === today()).length), false, cur('journal', 'brief'))}
+    ${(c => I('data-sp="journal" data-jv="jour"', 'Tâches', c.todo ? c.todo + ' à suivre' + (c.late ? ' · ' + c.late + ' en retard' : '') : 'rien à suivre', c.late > 0, cur('journal', 'jour')))(taskCounts(today()))}
     ${I('data-sp="heures" data-t="week"', 'Semaine', fmtC(w.total), false, cur('heures', 'week'))}
     ${I('data-sp="journal" data-jv="fiches"', 'Fiches', todo ? todo + ' à compléter' : String(jl.length), todo > 0, cur('journal', 'fiches'))}
-    ${I('data-sp="journal" data-jv="jour"', 'Tâches du jour', tt ? tdn + '/' + tt : '—', false, cur('journal', 'jour'))}
     ${I('data-sp="journal" data-jv="pers"', 'Personnes', String(jrPers().length), false, cur('journal', 'pers'))}
     <div class="mmsec">Suivi</div>
     ${I('data-sp="heures" data-t="mois"', 'Mon mois', moisNom(+today().slice(0, 4), +today().slice(5, 7) - 1), false, cur('heures', 'mois'))}
@@ -4411,6 +4414,7 @@ function vMonth() {
     ${(c => bImp() ? R('Jours de brief imposé avec moins de 12 h de repos réel', String(c.length), c.length ? 'sup' : '') + (c.length ? `<div class="row"><span class="small muted">${c.map(([ds, r]) => frDay(ds) + '. ' + (+ds.slice(8)) + ' : ' + fmt(r)).join(' · ')}</span></div>` : '') : '')(bImpConflicts(o.first, o.end))}
     ${o.amp.length ? R('Amplitudes de plus de 13 h', String(o.amp.length), 'sup') + `<div class="row"><span class="small muted">${dl(o.amp)}</span></div>` : ''}
   </div>
+  ${htmlTaskStats(o.first, o.last)}
   <div class="group"><div class="gh">Équipes et fiches</div>
     ${R('Fiches du mois', String(o.fiches.length))}
     ${tl ? `<div class="row"><span class="small muted">${esc(tl)}</span></div>` : ''}
@@ -4468,6 +4472,7 @@ async function monthPdf(ym) {
   if (o.amp.length) w.line(`Amplitudes de plus de 13 h : ${o.amp.map(([ds, v]) => frNum(ds) + ' : ' + v).join(' ; ')}`);
   w.gap(3); w.line('Équipes', {b:true, s:11.5});
   w.line(`Briefs d’équipe : ${Object.keys(o.briefs).length ? Object.entries(o.briefs).map(([r, n]) => r + ' ' + n).join(', ') : 'aucun noté'}${o.dem.fait + o.dem.pasfait + o.dem.att ? ' · demandes : ' + o.dem.fait + ' faites, ' + o.dem.pasfait + ' pas faites, ' + o.dem.att + ' en attente' : ''}`);
+  { const by = taskStats(o.first, o.last), ks = Object.keys(by).sort(); if (ks.length) { w.gap(3); w.line('Tâches', {b:true, s:11.5}); ks.forEach(k => { const x = by[k]; w.line((k[0] === 'R' ? 'Rayon ' : '') + k.slice(2) + ' : ' + x.fait + ' faites sans relance, ' + x.apres + ' faites après relance, ' + x.partiel + ' en partie, ' + x.pasfait + ' pas faites, ' + x.attente + ' en attente'); }); } }
   if (o.recap && o.recap.txt) { w.gap(3); w.line('Récapitulatif', {b:true, s:11.5}); w.line(o.recap.txt); }
   if (o.horaires.length) { w.gap(3); w.line('Horaires imposés', {b:true, s:11.5}); o.horaires.forEach(f => w.line('• ' + frNum(f.date) + (f.heure ? ' à ' + f.heure : '') + ' : ' + (releveNotes(f.date).split(' — ').find(x => x.includes(jrTitle(f).replace(/…$/, ''))) || jrTitle(f)))); }
   if (o.imp.length) { w.gap(3); w.line('Faits importants', {b:true, s:11.5}); o.imp.forEach(f => w.line('• ' + frNum(f.date) + (f.heure ? ' à ' + f.heure : '') + ' — ' + ((JR_TYPES[f.type] || {}).l || '') + (f.niv === 'litige' ? ' (litige)' : '') + ' : ' + jrTitle(f))); }
@@ -4523,6 +4528,78 @@ document.addEventListener('click', e => {
 });
 
 function halfHint(st, now) { if (st.k === 'on') return ''; const y = addD(today(), -1), yd = S.days[y], yb = bounds(y); if (!yd || !yd.half || !yd.pm || tCat(yd.pm) === 'travail' || !yb || !yb.en || yb.en > dt(y, '13:30') || (bounds(today()) || {}).st) return ''; const lim = new Date(yb.en.getTime() + 1080 * 60000); return now < lim ? `<div class="alert">Demi-journée d’hier (après-midi ${esc(tLabel(yd.pm).toLowerCase())}) : pour qu’elle compte, il faut 18 h de repos après ton départ de ${HMx(yb.en)}, donc ne pas pointer avant <b>${HMx(lim)}</b> (avenant n° 52). Avant, elle compterait comme une journée entière.</div>` : `<div class="alert">18 h de repos atteintes depuis hier ${HMx(yb.en)} : la demi-journée d’hier compte bien comme une demi-journée.</div>`; }
+/* ================= Tâches v11 : récurrences, équipe, suivi, bilan ================= */
+const recList = () => S.settings.jrRec || [];
+let recOpen = false;
+const JOURS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+jrPName = (orig => (pid, f) => /^eq:/.test(pid || '') ? 'Équipe ' + pid.slice(3) : orig(pid, f))(jrPName);
+function recDue(r, ds) { if (r.from && ds < r.from) return false; const wd = pd(ds).getDay(); return (r.jours && r.jours.length ? r.jours : (r.freq === 'semaine' ? [6] : [1, 2, 3, 4, 5, 6])).includes(wd); }
+function recGen(ds) { // crée les tâches régulières du jour, une seule fois (identifiant fixe, pas de doublon entre appareils)
+  if (ds > today()) return 0; let n = 0; const now = new Date().toISOString();
+  for (const r of recList()) {
+    if (!recDue(r, ds)) continue; const id = 'jt' + r.id + ds.replace(/-/g, ''); if (S.jr[id]) continue;
+    const pids = r.pid ? [r.pid] : ['eq:' + r.ray];
+    S.jr[id] = {id, type:'tache', rec:r.id, date:ds, heure:'', titre:r.l, texte:'', rayon:r.ray, limite:r.lim || '', direction:!!r.dir, pids, personnes:pids.map(p => jrPName(p)).join(', '),
+      temoins:'', cat:'', lien:'', photos:[], aCompleter:false, relance:0, suivi:{}, suiviLog:[], niv:'info', createdAt:now, updatedAt:now, versions:[]};
+    n++; try { pushJr(id); } catch (e) {}
+  }
+  if (n) persist(); return n;
+}
+function briefPending() { // demandes des briefs pas encore suivies (la dernière de chaque équipe)
+  const out = []; const seen = new Set();
+  jrList().filter(f => f.type === 'brief' && f.br).sort((a, b) => jrSortKey(b) < jrSortKey(a) ? -1 : 1).forEach(f => { (f.br.dem || []).forEach((d, i) => { if (!d.st) out.push({f, d, i}); }); });
+  return out;
+}
+function taskCounts(ds) { // pour le menu et l'accueil
+  recGen(ds); let todo = 0, late = 0; const nowT = nowHM();
+  jrTasksOf(ds).forEach(f => f.pids.forEach(p => { const s = jrStatus(f, p); if (s === 'fait') return; todo++; if (ds < today() || (f.limite && f.limite < nowT && ds === today())) late++; }));
+  const prev = jrToCarry(ds).list.reduce((a, f) => a + jrUnfinished(f).length, 0);
+  return {todo:todo + briefPending().length, late:late + prev};
+}
+function htmlRecSet() {
+  const rays = brRayList(), byR = {}; recList().forEach(r => (byR[r.ray] = byR[r.ray] || []).push(r));
+  const team = jrPers();
+  return `<details class="pfx" style="margin-top:14px" ${recList().length && !recOpen ? '' : 'open'}><summary>Mes tâches régulières (${recList().length})</summary>
+    ${Object.keys(byR).sort().map(ray => `<div class="small" style="margin:10px 0 2px"><b>${esc(ray)}</b></div>${byR[ray].map(r => `<div class="row"><span>${esc(r.l)}<br><span class="small muted">${(r.jours || []).length === 6 && !r.jours.includes(0) ? 'chaque jour (lun.–sam.)' : (r.jours || []).map(j => JOURS[j]).join(' ')}${r.lim ? ' · avant ' + esc(r.lim) : ''} · ${esc(r.pid ? jrPName(r.pid) : 'toute l’équipe')}${r.dir ? ' · demande de la direction' : ''}</span></span><button class="linkbtn" data-act="recdel" data-id="${r.id}">Supprimer</button></div>`).join('')}`).join('') || '<p class="small muted">Aucune pour l’instant. Ajoutez-les au fur et à mesure, rayon par rayon.</p>'}
+    <div class="group" style="margin-top:10px"><div class="gpad">
+      <label class="l" for="rc-l" style="margin-top:0">Nouvelle tâche régulière</label><input type="text" id="rc-l" placeholder="Ex. contrôle des dates (DLC)">
+      <label class="l">Rayon</label><div class="chips">${rays.map((r, i) => `<label><input type="radio" name="rc-r" value="${esc(r)}" ${i === 0 ? 'checked' : ''}><span>${esc(r)}</span></label>`).join('')}</div>
+      <label class="l">Quand</label><div class="chips">${[1, 2, 3, 4, 5, 6, 0].map(j => `<label><input type="checkbox" class="rc-j" value="${j}" ${j ? 'checked' : ''}><span>${JOURS[j]}</span></label>`).join('')}</div>
+      <p class="small muted" style="margin:4px 0 0">Tous les jours cochés = tâche quotidienne. Un seul jour = tâche hebdomadaire.</p>
+      <div class="two"><div><label class="l" for="rc-lim">À faire avant</label><input type="time" id="rc-lim"></div><div><label class="l" for="rc-p">Pour</label><select id="rc-p"><option value="">Toute l’équipe</option>${team.map(p => `<option value="${p.id}">${esc(p.nom)}${p.rayon ? ' (' + esc(p.rayon) + ')' : ''}</option>`).join('')}</select></div></div>
+      <label class="check"><input type="checkbox" id="rc-dir"><span>Demandée par la direction</span></label>
+      <button class="btn" data-act="recadd">Enregistrer la tâche régulière</button>
+    </div></div></details>`;
+}
+function htmlBriefPending() {
+  const l = briefPending(); if (!l.length) return '';
+  return `<div class="group"><div class="gh">Demandes faites en brief · ${l.length}</div>${l.map(({f, d, i}) => `<div class="row brdem"><span>${esc(d.t)}<br><span class="small muted">${esc(f.br.ray)} · brief du ${frNum(f.date)}${f.heure ? ' à ' + esc(f.heure) : ''}</span></span><span class="brst"><button class="chipb" data-act="brprev" data-id="${f.id}" data-i="${i}" data-s="fait">Fait</button><button class="chipb" data-act="brprev" data-id="${f.id}" data-i="${i}" data-s="pasfait">Pas fait</button></span></div>`).join('')}</div>`;
+}
+function taskStats(first, last) { // bilan : par rayon et par personne
+  const by = {}, add = (k, s, rel) => { const o = by[k] = by[k] || {fait:0, apres:0, partiel:0, pasfait:0, attente:0}; if (s === 'fait') o[rel ? 'apres' : 'fait']++; else o[s] = (o[s] || 0) + 1; };
+  jrList().filter(f => f.type === 'tache' && f.date >= first && f.date <= last && f.pids).forEach(f => f.pids.forEach(p => { const s = jrStatus(f, p), rel = (f.relance || 0) > 0 || (f.suiviLog || []).some(x => x.pid === p && x.s === 'pasfait'); add('R:' + (f.rayon || 'Sans rayon'), s, rel); if (!/^eq:/.test(p)) add('P:' + jrPName(p, f), s, rel); }));
+  jrList().filter(f => f.type === 'brief' && f.br && f.date >= first && f.date <= last).forEach(f => (f.br.dem || []).forEach(d => add('R:' + f.br.ray, d.st || 'attente', false)));
+  return by;
+}
+function htmlTaskStats(first, last) {
+  const by = taskStats(first, last), ks = Object.keys(by).sort(); if (!ks.length) return '';
+  const row = k => { const o = by[k]; return `<div class="row"><span>${esc(k.slice(2))}</span><span class="v num small">${o.fait} fait${o.fait > 1 ? 's' : ''}${o.apres ? ' · ' + o.apres + ' après relance' : ''}${o.partiel ? ' · ' + o.partiel + ' en partie' : ''}${o.pasfait ? ' · ' + o.pasfait + ' pas fait' + (o.pasfait > 1 ? 's' : '') : ''}${o.attente ? ' · ' + o.attente + ' en attente' : ''}</span></div>`; };
+  return `<div class="group"><div class="gh">Tâches : bilan</div>${ks.filter(k => k[0] === 'R').map(row).join('')}${ks.some(k => k[0] === 'P') ? '<div class="row"><span class="small muted">Par personne</span></div>' + ks.filter(k => k[0] === 'P').map(row).join('') : ''}</div>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act, st = S.settings;
+  if (a === 'recadd') {
+    const l = ($('#rc-l').value || '').trim(); if (!l) return toast('Indiquez la tâche.');
+    const ray = (document.querySelector('input[name=rc-r]:checked') || {}).value || ''; if (!ray) return toast('Choisissez le rayon.');
+    const jours = [...document.querySelectorAll('.rc-j:checked')].map(i => +i.value); if (!jours.length) return toast('Cochez au moins un jour.');
+    st.jrRec = [...recList(), {id:brUid(), l:l.charAt(0).toUpperCase() + l.slice(1), ray, jours, freq:jours.length === 1 ? 'semaine' : 'jour', lim:$('#rc-lim').value, pid:$('#rc-p').value, dir:$('#rc-dir').checked, from:today()}];
+    recOpen = true; brSetSettings(); recGen(jrDay); toast('Tâche régulière enregistrée'); keepScroll(render);
+  } else if (a === 'recdel') {
+    if (!confirm('Supprimer cette tâche régulière ? Les jours déjà passés gardent leur suivi.')) return;
+    st.jrRec = recList().filter(r => r.id !== b.dataset.id); brSetSettings(); keepScroll(render);
+  }
+});
+
 /* ================= Démarrage ================= */
 render();
 showLock();
