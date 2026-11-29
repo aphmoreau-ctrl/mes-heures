@@ -512,6 +512,8 @@ input:focus,textarea:focus,select:focus{border-color:#0a0a0a;box-shadow:0 0 0 3p
 .tourr.ok .tourl b{text-decoration:line-through;color:#737373}
 .tourl em{font-size:13px;color:#404040;font-style:italic}.tourl i{font-size:12px;color:#a3a3a3;font-style:normal}
 .tourc{padding:4px 16px 12px;border-top:0}.tourc textarea{margin:0 0 8px}
+.tourchips{flex-wrap:wrap;gap:8px;margin:0 0 10px}.tourchips .chipb{min-height:42px;padding:0 16px;font-size:15px}
+.askl{font-size:12.5px;color:#0a0a0a;font-weight:600}.asks{display:flex;gap:8px}.asks .chipb{flex:1;min-height:42px}
 </style>
 </head>
 <body>
@@ -1944,7 +1946,7 @@ function vSettings() {
       <li>Utilisez ensuite uniquement l’icône : elle a ses propres données.</li>
     </ol>
   </div></div>
-  <p class="note">Mes Heures, version 11.3</p>`;
+  <p class="note">Mes Heures, version 11.5</p>`;
 }
 
 function render() {
@@ -3493,7 +3495,8 @@ async function jrPdfFiche(doc, w, f, ph) {
   const prev = f.lien && S.jr[f.lien]; if (prev && !prev.deleted) w.line('Fait suite à : ' + frNum(prev.date) + ' — ' + (JR_TYPES[prev.type] || {}).l + ' — ' + jrTitle(prev), {c:[70, 78, 92]});
   if (f.type === 'tache' && (f.pids || []).length) w.line('Suivi : ' + f.pids.map(p => { const x = (f.suivi || {})[p]; return jrPName(p, f) + ' : ' + JR_ST[jrStatus(f, p)].l.toLowerCase() + (x && x.at ? ' (constaté le ' + stampTxt(x.at) + ')' : '') + (x && x.com ? ' — « ' + x.com + ' »' : ''); }).join(' ; '), {c:[70, 78, 92]});
   if (f.type === 'horaire') w.line(jrDaySummary(f.date), {c:[70, 78, 92]});
-  if (f.type === 'brief' && f.br && (f.br.dem || []).length) w.line('Suivi des demandes : ' + f.br.dem.map(d => d.t + ' : ' + (d.st === 'fait' ? 'fait' : d.st === 'pasfait' ? 'pas fait' : 'en attente') + (d.at ? ' (noté le ' + stampTxt(d.at) + ')' : '') + (d.com ? ' — « ' + d.com + ' »' : '')).join(' ; '), {c:[70, 78, 92]});
+  if (f.type === 'tache' && (f.askLog || []).length) w.line('Demandes : ' + f.askLog.map(a => stampTxt(a.at) + ' ' + (a.kind === 'rappel' ? 'redemandé' : 'demandé') + ' à ' + a.nom).join(' ; '), {c:[70, 78, 92]});
+  if (f.type === 'brief' && f.br && (f.br.dem || []).length) w.line('Suivi des demandes : ' + f.br.dem.map(d => d.t + ' : ' + (d.st === 'fait' ? 'fait' : d.st === 'pasfait' ? 'pas fait' : 'en attente') + (d.at ? ' (noté le ' + stampTxt(d.at) + ')' : '') + (d.com ? ' — « ' + d.com + ' »' : '') + ((d.log || []).length ? ' — ' + d.log.map(a => (a.kind === 'rappel' ? 'redemandé' : 'demandé') + ' à ' + a.nom + ' le ' + stampTxt(a.at)).join(', ') : '')).join(' ; '), {c:[70, 78, 92]});
   if (ph && (f.photos || []).length) {
     let col = 0; for (const id of f.photos) {
       const img = await jrImg(id); if (!img) continue;
@@ -4482,7 +4485,7 @@ async function monthPdf(ym) {
   if (o.amp.length) w.line(`Amplitudes de plus de 13 h : ${o.amp.map(([ds, v]) => frNum(ds) + ' : ' + v).join(' ; ')}`);
   w.gap(3); w.line('Équipes', {b:true, s:11.5});
   w.line(`Briefs d’équipe : ${Object.keys(o.briefs).length ? Object.entries(o.briefs).map(([r, n]) => r + ' ' + n).join(', ') : 'aucun noté'}${o.dem.fait + o.dem.pasfait + o.dem.att ? ' · demandes : ' + o.dem.fait + ' faites, ' + o.dem.pasfait + ' pas faites, ' + o.dem.att + ' en attente' : ''}`);
-  { const by = taskStats(o.first, o.last), ks = Object.keys(by).sort(); if (ks.length) { w.gap(3); w.line('Tâches', {b:true, s:11.5}); ks.forEach(k => { const x = by[k]; w.line((k[0] === 'R' ? 'Rayon ' : '') + k.slice(2) + ' : ' + x.fait + ' faites sans relance, ' + x.apres + ' faites après relance, ' + x.partiel + ' en partie, ' + x.pasfait + ' pas faites, ' + x.attente + ' en attente'); }); } }
+  { const by = taskStats(o.first, o.last), ks = Object.keys(by).sort(); if (ks.length) { w.gap(3); w.line('Tâches', {b:true, s:11.5}); ks.forEach(k => { const x = by[k]; w.line((k[0] === 'R' ? 'Rayon ' : '') + k.slice(2) + ' : ' + x.fait + ' faites sans relance, ' + x.apres + ' faites après relance, ' + x.partiel + ' en partie, ' + x.pasfait + ' pas faites, ' + x.attente + ' en attente' + (x.dem ? ', ' + x.dem + ' demande(s) faite(s)' : '') + (x.rap ? ', ' + x.rap + ' demande(s) répétée(s)' : '')); }); } }
   if (o.recap && o.recap.txt) { w.gap(3); w.line('Récapitulatif', {b:true, s:11.5}); w.line(o.recap.txt); }
   if (o.horaires.length) { w.gap(3); w.line('Horaires imposés', {b:true, s:11.5}); o.horaires.forEach(f => w.line('• ' + frNum(f.date) + (f.heure ? ' à ' + f.heure : '') + ' : ' + (releveNotes(f.date).split(' — ').find(x => x.includes(jrTitle(f).replace(/…$/, ''))) || jrTitle(f)))); }
   if (o.imp.length) { w.gap(3); w.line('Faits importants', {b:true, s:11.5}); o.imp.forEach(f => w.line('• ' + frNum(f.date) + (f.heure ? ' à ' + f.heure : '') + ' — ' + ((JR_TYPES[f.type] || {}).l || '') + (f.niv === 'litige' ? ' (litige)' : '') + ' : ' + jrTitle(f))); }
@@ -4589,11 +4592,12 @@ function taskStats(first, last) { // bilan : par rayon et par personne
   const by = {}, add = (k, s, rel) => { const o = by[k] = by[k] || {fait:0, apres:0, partiel:0, pasfait:0, attente:0}; if (s === 'fait') o[rel ? 'apres' : 'fait']++; else o[s] = (o[s] || 0) + 1; };
   jrList().filter(f => f.type === 'tache' && f.date >= first && f.date <= last && f.pids).forEach(f => f.pids.forEach(p => { const s = jrStatus(f, p), rel = (f.relance || 0) > 0 || (f.suiviLog || []).some(x => x.pid === p && x.s === 'pasfait'); add('R:' + (f.rayon || 'Sans rayon'), s, rel); if (!/^eq:/.test(p)) add('P:' + jrPName(p, f), s, rel); }));
   jrList().filter(f => f.type === 'brief' && f.br && f.date >= first && f.date <= last).forEach(f => (f.br.dem || []).forEach(d => add('R:' + f.br.ray, d.st || 'attente', false)));
+  jrList().filter(f => f.date >= first && f.date <= last).forEach(f => [...(f.askLog || []), ...((f.br && f.br.dem) || []).flatMap(d => d.log || [])].forEach(a => { const o = by['P:' + a.nom] = by['P:' + a.nom] || {fait:0, apres:0, partiel:0, pasfait:0, attente:0}; a.kind === 'rappel' ? o.rap = (o.rap || 0) + 1 : o.dem = (o.dem || 0) + 1; }));
   return by;
 }
 function htmlTaskStats(first, last) {
   const by = taskStats(first, last), ks = Object.keys(by).sort(); if (!ks.length) return '';
-  const row = k => { const o = by[k]; return `<div class="row"><span>${esc(k.slice(2))}</span><span class="v num small">${o.fait} fait${o.fait > 1 ? 's' : ''}${o.apres ? ' · ' + o.apres + ' après relance' : ''}${o.partiel ? ' · ' + o.partiel + ' en partie' : ''}${o.pasfait ? ' · ' + o.pasfait + ' pas fait' + (o.pasfait > 1 ? 's' : '') : ''}${o.attente ? ' · ' + o.attente + ' en attente' : ''}</span></div>`; };
+  const row = k => { const o = by[k]; return `<div class="row"><span>${esc(k.slice(2))}</span><span class="v num small">${o.fait} fait${o.fait > 1 ? 's' : ''}${o.apres ? ' · ' + o.apres + ' après relance' : ''}${o.partiel ? ' · ' + o.partiel + ' en partie' : ''}${o.pasfait ? ' · ' + o.pasfait + ' pas fait' + (o.pasfait > 1 ? 's' : '') : ''}${o.attente ? ' · ' + o.attente + ' en attente' : ''}${o.dem ? ' · ' + o.dem + ' demande' + (o.dem > 1 ? 's' : '') : ''}${o.rap ? ' · ' + o.rap + ' répétée' + (o.rap > 1 ? 's' : '') : ''}</span></div>`; };
   return `<div class="group"><div class="gh">Tâches : bilan</div>${ks.filter(k => k[0] === 'R').map(row).join('')}${ks.some(k => k[0] === 'P') ? '<div class="row"><span class="small muted">Par personne</span></div>' + ks.filter(k => k[0] === 'P').map(row).join('') : ''}</div>`;
 }
 document.addEventListener('click', e => {
@@ -4611,7 +4615,9 @@ document.addEventListener('click', e => {
 });
 
 /* ================= Tour des rayons : cocher vite, rayon par rayon ================= */
-let tourCom = '';
+let tourCom = '', tourRay = '', tourAsk = 'demande';
+function askLog(x) { return (x.k === 't' ? x.f.askLog || [] : x.d.log || []); }
+function askTxt(l) { if (!l.length) return ''; const by = {}; l.forEach(a => { const o = by[a.nom] = by[a.nom] || {n:0, r:0, first:'', last:''}; if (a.kind === 'rappel') { o.r++; o.last = a.at; } else { o.n++; if (!o.first) o.first = a.at; } }); const H = x => HMx(new Date(x)); return Object.entries(by).map(([n, o]) => (o.n ? 'Demandé à ' + n + ' à ' + H(o.first) + (o.r ? ' · redemandé ' + o.r + ' fois (dernière à ' + H(o.last) + ')' : '') : 'Redemandé à ' + n + ' ' + o.r + ' fois (dernière à ' + H(o.last) + ')')).join(' · '); }
 function tourComOf(x) { return x.k === 't' ? ((x.f.suivi || {})[x.p] || {}).com || '' : x.d.com || ''; }
 function htmlTour(ds) {
   const tasks = jrTasksOf(ds), rows = {};
@@ -4621,21 +4627,26 @@ function htmlTour(ds) {
   const rays = Object.keys(rows).sort((a, b) => a.localeCompare(b, 'fr'));
   if (!rays.length) return `<div class="group"><div class="row"><span class="small muted">Aucune tâche ce jour. Ajoutez vos tâches régulières en bas de l’écran, ou une tâche demandée.</span></div></div>`;
   return `<div class="tourh"><b>Tour des rayons</b><span class="small muted">Un toucher : ✓ fait · ✕ pas fait. Retoucher pour annuler.</span></div>
-  ${rays.length > 1 ? `<div class="chips fxchips">${rays.map(r => { const l = rows[r], ok = l.filter(x => x.s === 'fait').length; return `<button class="chipb" data-act="tourgo" data-r="tr-${slug(r)}">${esc(r)} ${ok}/${l.length}</button>`; }).join('')}</div>` : ''}
-  ${rays.map(r => { const l = rows[r], ok = l.filter(x => x.s === 'fait').length; return `<div class="group tourg" id="tr-${slug(r)}"><div class="gh">${esc(r)}<span>${ok}/${l.length}</span></div>
+  ${rays.length > 1 ? `<div class="chips tourchips"><button class="chipb${!tourRay || !rays.includes(tourRay) ? ' on' : ''}" data-act="tourray" data-r="">Tous</button>${rays.map(r => { const l = rows[r], ok = l.filter(x => x.s === 'fait').length; return `<button class="chipb${tourRay === r ? ' on' : ''}" data-act="tourray" data-r="${esc(r)}">${esc(r)} ${ok}/${l.length}</button>`; }).join('')}</div>` : ''}
+  ${rays.filter(r => !tourRay || !rays.includes(tourRay) || r === tourRay).map(r => { const l = rows[r], ok = l.filter(x => x.s === 'fait').length; return `<div class="group tourg" id="tr-${slug(r)}"><div class="gh">${esc(r)}<span>${ok}/${l.length}</span></div>
     ${l.map(x => { const t = x.k === 't' ? x.f.titre : x.d.t, who = x.k === 't' ? (/^eq:/.test(x.p) ? '' : jrPName(x.p, x.f)) : 'demande du brief du ' + frNum(x.f.date);
       const meta = [who, x.k === 't' && x.f.limite ? 'avant ' + x.f.limite : '', x.k === 't' && x.f.relance ? 'relance ' + x.f.relance : '', x.k === 't' && x.f.direction ? 'direction' : ''].filter(Boolean).join(' · ');
       const act = s => x.k === 't' ? `data-act="tourst" data-id="${x.f.id}" data-p="${x.p}" data-s="${s}"` : `data-act="brprev" data-id="${x.f.id}" data-i="${x.i}" data-s="${s}"`;
-      const key = x.k === 't' ? 't|' + x.f.id + '|' + x.p : 'b|' + x.f.id + '|' + x.i, com = tourComOf(x);
-      return `<div class="tourr${x.s === 'fait' ? ' ok' : x.s === 'pasfait' ? ' ko' : ''}"><button class="tourl" data-act="tourcom" data-k="${esc(key)}"><b>${esc(t)}</b>${meta ? `<span>${esc(meta)}</span>` : ''}${com ? `<em>« ${esc(com)} »</em>` : ''}<i>${(x.f.photos || []).length && x.k === 't' ? '📷 ' + x.f.photos.length + ' · ' : ''}${com ? 'modifier' : '+ commentaire ou photo'}</i></button>
+      const key = x.k === 't' ? 't|' + x.f.id + '|' + x.p : 'b|' + x.f.id + '|' + x.i, com = tourComOf(x), al = askLog(x), at = askTxt(al);
+      return `<div class="tourr${x.s === 'fait' ? ' ok' : x.s === 'pasfait' ? ' ko' : ''}"><button class="tourl" data-act="tourcom" data-k="${esc(key)}"><b>${esc(t)}</b>${meta ? `<span>${esc(meta)}</span>` : ''}${at ? `<span class="askl">${esc(at)}</span>` : ''}${com ? `<em>« ${esc(com)} »</em>` : ''}<i>${(x.f.photos || []).length && x.k === 't' ? '📷 ' + x.f.photos.length + ' · ' : ''}${com || at ? 'modifier' : '+ demande, commentaire ou photo'}</i></button>
         <button class="tourb${x.s === 'fait' ? ' on' : ''}" ${act('fait')} aria-label="Fait">✓</button><button class="tourb ko${x.s === 'pasfait' ? ' on' : ''}" ${act('pasfait')} aria-label="Pas fait">✕</button></div>
-        ${tourCom === key ? `<div class="tourc"><textarea id="tc-txt" rows="2" placeholder="Ex. fait à moitié, manque d’étiquettes, refait après relance…">${esc(com)}</textarea>${(x.f.photos || []).length ? `<div class="thbs" style="margin:0 0 8px">${x.f.photos.slice(-4).map(p => `<i class="thb" data-pid="${p}"></i>`).join('')}${x.f.photos.length > 4 ? `<em>+${x.f.photos.length - 4}</em>` : ''}</div>` : ''}
+        ${tourCom === key ? `<div class="tourc">
+          <div class="asks"><button class="chipb${tourAsk === 'demande' ? ' on' : ''}" data-act="askmode" data-m="demande">Demande faite</button><button class="chipb${tourAsk === 'rappel' ? ' on' : ''}" data-act="askmode" data-m="rappel">Demande répétée</button></div>
+          <div class="small muted" style="margin:6px 0 4px">${tourAsk === 'rappel' ? 'Redemandé' : 'Demandé'} à… (un toucher enregistre l’heure)</div>
+          <div class="chips">${askPeople(x).map(p => `<button class="chipb" data-act="askto" data-k="${esc(key)}" data-p="${p.id}">${esc(p.nom)}</button>`).join('')}</div>
+          ${al.length ? `<div class="small" style="margin:8px 0">${al.map(a => `${stampTxt(a.at)} : ${a.kind === 'rappel' ? 'redemandé' : 'demandé'} à ${esc(a.nom)}`).join('<br>')}</div>` : ''}
+          <textarea id="tc-txt" rows="2" placeholder="Ex. fait à moitié, manque d’étiquettes, refait après relance…">${esc(com)}</textarea>${(x.f.photos || []).length ? `<div class="thbs" style="margin:0 0 8px">${x.f.photos.slice(-4).map(p => `<i class="thb" data-pid="${p}"></i>`).join('')}${x.f.photos.length > 4 ? `<em>+${x.f.photos.length - 4}</em>` : ''}</div>` : ''}
           <label class="btn ghost jrfile" style="margin-bottom:8px">Prendre une photo<input type="file" class="tc-ph" data-id="${x.f.id}" accept="image/*" capture="environment" hidden></label>
           <div class="btns two"><button class="btn" data-act="tourcomsave" data-k="${esc(key)}">Enregistrer</button><button class="btn ghost" data-act="tourcomx">Fermer</button></div>${x.k === 't' ? `<button class="linkbtn small" data-act="jropen" data-id="${x.f.id}">Ouvrir la fiche (historique)</button>` : ''}</div>` : ''}`; }).join('')}</div>`; }).join('')}`;
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act;
-  if (a === 'tourcom') { tourCom = tourCom === b.dataset.k ? '' : b.dataset.k; keepScroll(render); setTimeout(() => { const t = $('#tc-txt'); if (t) t.focus(); }, 60); }
+  if (a === 'tourcom') { tourCom = tourCom === b.dataset.k ? '' : b.dataset.k; tourAsk = 'demande'; keepScroll(render); setTimeout(() => { const t = $('#tc-txt'); if (t) t.focus(); }, 60); }
   else if (a === 'tourcomx') { tourCom = ''; keepScroll(render); }
   else if (a === 'tourcomsave') {
     const [k, id, p] = b.dataset.k.split('|'), f = S.jr[id]; if (!f) return; const txt = ($('#tc-txt').value || '').trim(), now = new Date().toISOString();
@@ -4658,7 +4669,19 @@ document.addEventListener('change', async e => {
   persist(); try { pushJr(f.id); if (fb.user) pushDoc(id).catch(() => {}); } catch (er) {}
   toast('Photo ajoutée à la tâche'); keepScroll(render); setTimeout(() => { const t = $('#tc-txt'); if (t && draft !== null) t.value = draft; fillThumbs(); }, 60);
 });
-document.addEventListener('click', e => { const g = e.target.closest('[data-act="tourgo"]'); if (g) { const el = document.getElementById(g.dataset.r); if (el) el.scrollIntoView({behavior:'smooth', block:'start'}); } });
+function askPeople(x) { const ray = x.k === 't' ? (x.f.rayon || '') : x.f.br.ray, team = brTeam(ray), rest = jrPers().filter(p => !sameR(p.rayon, ray)); const pre = x.k === 't' ? x.f.pids.filter(p => !/^eq:/.test(p)) : []; return [...team.filter(p => pre.includes(p.id)), ...team.filter(p => !pre.includes(p.id)), ...rest]; }
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act;
+  if (a === 'askmode') { tourAsk = b.dataset.m; const t = $('#tc-txt'), v = t ? t.value : null; keepScroll(render); setTimeout(() => { const t2 = $('#tc-txt'); if (t2 && v !== null) t2.value = v; }, 30); }
+  else if (a === 'askto') {
+    const [k, id, p] = b.dataset.k.split('|'), f = S.jr[id]; if (!f) return; const per = jrPers().find(x => x.id === b.dataset.p); if (!per) return;
+    const now = new Date().toISOString(), ent = {at:now, kind:tourAsk, pid:per.id, nom:per.nom}, t = $('#tc-txt'), v = t ? t.value : null;
+    if (k === 't') f.askLog = [...(f.askLog || []), ent]; else { const d = f.br.dem[+p]; d.log = [...(d.log || []), ent]; }
+    f.updatedAt = now; persist(); try { pushJr(id); } catch (er) {} toast((tourAsk === 'rappel' ? 'Redemandé à ' : 'Demandé à ') + per.nom + ' à ' + nowHM());
+    keepScroll(render); setTimeout(() => { const t2 = $('#tc-txt'); if (t2 && v !== null) t2.value = v; }, 30);
+  }
+});
+document.addEventListener('click', e => { const g = e.target.closest('[data-act="tourray"]'); if (g) { tourRay = g.dataset.r; tourCom = ''; keepScroll(render); } });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act="tourst"]'); if (!b) return;
   const f = S.jr[b.dataset.id]; if (!f) return; const p = b.dataset.p, cur = jrStatus(f, p), s = cur === b.dataset.s ? 'attente' : b.dataset.s, now = new Date().toISOString();
